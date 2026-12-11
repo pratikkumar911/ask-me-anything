@@ -9,15 +9,15 @@ export function issueSession(res: Response, cfg: Config, userId: string): void {
   const token = jwt.sign({}, cfg.JWT_SECRET, { subject: userId, expiresIn: MAX_AGE_S, algorithm: 'HS256' });
   res.cookie(COOKIE, token, {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: cfg.COOKIE_SECURE,
+    sameSite: 'none',
+    secure: true,
     maxAge: MAX_AGE_S * 1000,
     path: '/',
   });
 }
 
 export function clearSession(res: Response, cfg: Config): void {
-  res.clearCookie(COOKIE, { httpOnly: true, sameSite: 'lax', secure: cfg.COOKIE_SECURE, path: '/' });
+  res.clearCookie(COOKIE, { httpOnly: true, sameSite: 'none', secure: true, path: '/' });
 }
 
 export function readSession(token: string | undefined, cfg: Config): string | null {
