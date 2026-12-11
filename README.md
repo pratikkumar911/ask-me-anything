@@ -7,13 +7,12 @@ Sign up, upload documents (PDF, `.txt`, `.md`) and ask questions in plain langua
 ## Run it
 
 ```bash
-cp .env.example .env          # set GEMINI_API_KEY and JWT_SECRET (openssl rand -hex 32)
-docker compose up --build     # app: http://localhost:3000   API: http://localhost:4000
+cp .env.example .env          # set GEMINI_API_KEY and JWT_SECRET
 ```
 
 Open the app at `http://localhost:3000` (use `localhost` consistently; the session cookie is `SameSite=Lax`).
 
-Without Docker you need Node 22+ and a Postgres with the `pgvector` extension:
+You need Node 22+ and a local Postgres database with the `pgvector` extension:
 
 ```bash
 cd backend  && npm ci && DATABASE_URL=postgres://… GEMINI_API_KEY=… JWT_SECRET=… npm run dev
@@ -80,4 +79,3 @@ Other file types (DOCX, images, OCR pipeline), email verification and password r
 - Backend: 37 tests pass (unit + integration against real Postgres 16 + pgvector 0.6): tenant isolation, instant exclusion of a replaced version, restore on failure, hard delete, delete mid-processing, fabricated-quote refusal, a generated multi-page PDF through extraction, and the HTTP/cookie/CSRF flow. Removing the tenant filter makes the isolation test fail (checked).
 - Frontend: type-checks and builds for production; served pages and CORS preflight were checked with curl. **I could not view it in a browser here**, so visual polish and interaction are unverified.
 - **No live Gemini call was made** (no API key in the build environment). The Gemini client follows the `@google/genai` types, but the first run against the real API is the real test: check model names, structured-output behaviour and extraction quality on your own documents.
-- `docker compose up` was not run here (no Docker). The backend was built and booted the way its Dockerfile does and the frontend standalone build exists.

@@ -7,7 +7,7 @@ import { createGeminiLlm } from './llm/gemini.js';
 const cfg = getConfig();
 const pool = createPool(cfg.DATABASE_URL);
 
-// The database may still be starting (docker compose); retry for a while.
+// The database may still be starting; retry for a while.
 for (let attempt = 1; ; attempt++) {
   try {
     await migrate(pool);
