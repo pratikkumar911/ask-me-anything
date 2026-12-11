@@ -109,12 +109,13 @@ async function textLayer(buf: Buffer): Promise<string[] | null> {
 
 export async function extractPdf(buf: Buffer, llm: Llm, cfg: Config): Promise<Extracted> {
   let src: PDFDocument;
+  let pageCount: number;
   try {
     src = await PDFDocument.load(buf, { updateMetadata: false });
+    pageCount = src.getPageCount(); // pdf-lib parses leniently: a damaged file can load, then fail here
   } catch {
     throw new UserError('This PDF could not be opened. It may be password-protected or damaged.');
   }
-  const pageCount = src.getPageCount();
   if (pageCount === 0) throw new UserError('This PDF has no pages.');
   if (pageCount > cfg.MAX_PAGES) throw new UserError(`This PDF has ${pageCount} pages; the limit is ${cfg.MAX_PAGES}.`);
 
