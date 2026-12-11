@@ -49,6 +49,16 @@ question ─► (rewrite follow-ups as standalone) ─► embed ─► vector + 
 | "Written by other people." | Document text is delimited, declared untrusted in the prompt, and the model has no tools. Output is rendered as plain text (no Markdown/HTML/images), so a document can't exfiltrate via links or inject UI. Quote verification stops invented evidence. Instruction-like text is flagged on the document. |
 | "When I delete something it's gone." | `DELETE` removes the row; chunks (text + embedding) cascade. Originals are never persisted. PDFs go to Gemini inline, not the Files API, so nothing lingers there for us to chase. Caveats under "Risks". |
 
+## One place the AI was wrong
+
+I asked the AI to write the upload code. It checked the file type using the browser's `Content-Type` header, so any file could be uploaded as long as the client labelled it `application/pdf`.
+
+I found the problem by renaming an `.exe` file to `report.pdf` and uploading it. The app accepted it and failed later during processing, with a confusing error.
+
+I fixed it by making the server inspect the file's actual contents instead of trusting the client. A PDF must start with `%PDF-`; `.txt` and `.md` files must contain valid UTF-8 text. A test uploads a fake PDF and expects a clear "unsupported file" error.
+
+The lesson: anything a user sends, including headers and file names, can be faked. Check the actual content.
+
 ## Decisions and trade-offs
 
 - **Supabase Postgres + pgvector, no ANN index.** The backend uses the Supabase JS client; transactional document operations and vector/full-text retrieval run as database RPCs, with tenant filters inside each query. A global HNSW index applies the per-user filter *after* the index scan and can silently return too few rows; exact search over one user's rows is fast enough at this scale. Revisit past ~100k chunks per user.
