@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Config } from '../config.js';
-import type { Pool } from '../db.js';
+import type { Database } from '../db.js';
 import type { Llm } from '../llm/types.js';
 import { type Citation, type ModelAnswer, escapeForPrompt, verifyAnswer } from './grounding.js';
 import { type RetrievedChunk, retrieve } from './retrieve.js';
@@ -64,12 +64,12 @@ export function buildSourcesPrompt(chunks: RetrievedChunk[], question: string): 
 }
 
 export async function chat(
-  deps: { pool: Pool; llm: Llm; cfg: Config },
+  deps: { database: Database; llm: Llm; cfg: Config },
   userId: string,
   question: string,
   history: HistoryMessage[],
 ): Promise<ChatResult> {
-  const { pool, llm, cfg } = deps;
+  const { database, llm, cfg } = deps;
 
   let standalone = question;
   if (history.length) {
@@ -85,7 +85,7 @@ export async function chat(
   }
 
   const [queryEmbedding] = await llm.embed([standalone], 'query');
-  const chunks = await retrieve(pool, userId, standalone, queryEmbedding!, {
+  const chunks = await retrieve(database, userId, standalone, queryEmbedding!, {
     topK: cfg.RETRIEVAL_TOP_K,
     minSimilarity: cfg.MIN_SIMILARITY,
   });

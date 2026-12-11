@@ -4,7 +4,7 @@ import multer from 'multer';
 import { z } from 'zod';
 import { requireAuth, uid } from '../auth/middleware.js';
 import type { Config } from '../config.js';
-import type { Pool } from '../db.js';
+import type { Database } from '../db.js';
 import { HttpError } from '../errors.js';
 import type { Llm } from '../llm/types.js';
 import { ingestDocument } from './ingest.js';
@@ -32,15 +32,15 @@ export function cleanFilename(raw: string): string {
   return name.replace(/[\\/]/g, '_').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 200) || 'untitled';
 }
 
-export function documentsRouter(deps: { cfg: Config; pool: Pool; llm: Llm }): Router {
-  const { cfg, pool, llm } = deps;
+export function documentsRouter(deps: { cfg: Config; database: Database; llm: Llm }): Router {
+  const { cfg, database, llm } = deps;
   const r = Router();
-  r.use(requireAuth(cfg, pool));
+  r.use(requireAuth(cfg, database));
 
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: cfg.MAX_UPLOAD_MB * 1024 * 1024, files: 1, fields: 4 } });
 
   r.get('/', async (req, res) => {
-    res.json({ documents: await listDocuments(pool, uid(req)) });
+    res.json({ documents: await listDocuments(database, uid(req)) });
   });
 
   r.post(
@@ -63,7 +63,7 @@ export function documentsRouter(deps: { cfg: Config; pool: Pool; llm: Llm }): Ro
       const kind = detectKind(filename, buffer);
       if (!kind) throw new HttpError(415, 'Only PDF, .txt and .md files are supported.');
 
-      const created = await createDocument(pool, {
+      const created = await createDocument(database, {
         userId,
         filename,
         contentHash: createHash('sha256').update(buffer).digest('hex'),
@@ -71,14 +71,14 @@ export function documentsRouter(deps: { cfg: Config; pool: Pool; llm: Llm }): Ro
         maxDocs: cfg.MAX_DOCS_PER_USER,
       });
 
-      void ingestDocument({ pool, llm, cfg }, { docId: created.id, userId, filename, kind, buffer });
+      void ingestDocument({ database, llm, cfg }, { docId: created.id, userId, filename, kind, buffer });
       res.status(202).json({ id: created.id, filename, status: 'processing', replaced: created.replaced });
     },
   );
 
   r.delete('/:id', async (req, res) => {
     const id = z.uuid().safeParse(req.params.id);
-    if (!id.success || !(await deleteDocument(pool, id.data, uid(req)))) throw new HttpError(404, 'Document not found.');
+    if (!id.success || !(await deleteDocument(database, id.data, uid(req)))) throw new HttpError(404, 'Document not found.');
     res.status(204).end();
   });
 

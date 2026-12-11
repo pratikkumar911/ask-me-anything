@@ -5,13 +5,13 @@ import { authRouter } from './auth/routes.js';
 import { CSRF_HEADER, requireCsrfHeader } from './auth/middleware.js';
 import { chatRouter } from './chat/routes.js';
 import type { Config } from './config.js';
-import type { Pool } from './db.js';
+import type { Database } from './db.js';
 import { documentsRouter } from './documents/routes.js';
 import { HttpError } from './errors.js';
 import type { Llm } from './llm/types.js';
 
-export function createApp(deps: { cfg: Config; pool: Pool; llm: Llm }): express.Express {
-  const { cfg, pool } = deps;
+export function createApp(deps: { cfg: Config; database: Database; llm: Llm }): express.Express {
+  const { cfg, database } = deps;
   const app = express();
   app.disable('x-powered-by');
   app.use(cors({ origin: cfg.CORS_ORIGIN, credentials: true, allowedHeaders: ['Content-Type', CSRF_HEADER] }));
@@ -25,7 +25,7 @@ export function createApp(deps: { cfg: Config; pool: Pool; llm: Llm }): express.
   app.use(requireCsrfHeader);
 
   app.get('/health', (_req, res) => res.json({ ok: true }));
-  app.use('/auth', authRouter(cfg, pool));
+  app.use('/auth', authRouter(cfg, database));
   app.use('/documents', documentsRouter(deps));
   app.use('/chat', chatRouter(deps));
 

@@ -1,28 +1,26 @@
 import { createApp } from './app.js';
 import { getConfig } from './config.js';
-import { createPool, migrate } from './db.js';
+import { createDatabase } from './db.js';
 import { failStaleProcessing } from './documents/repo.js';
 import { createGeminiLlm } from './llm/gemini.js';
 
 const cfg = getConfig();
-const pool = createPool(cfg.DATABASE_URL);
+const database = createDatabase(cfg.SUPABASE_URL, cfg.SUPABASE_SERVICE_ROLE_KEY);
 
-// The database may still be starting; retry for a while.
 for (let attempt = 1; ; attempt++) {
   try {
-    await migrate(pool);
+    await failStaleProcessing(database);
     break;
   } catch (err) {
     if (attempt >= 30) throw err;
-    console.log(`waiting for database (${attempt}/30)…`);
-    await new Promise((r) => setTimeout(r, 2000));
+    console.log(`waiting for Supabase (${attempt}/30)…`);
+    await new Promise((resolve) => setTimeout(resolve, 2000));
   }
 }
-await failStaleProcessing(pool);
 
-const app = createApp({ cfg, pool, llm: createGeminiLlm(cfg) });
+const app = createApp({ cfg, database, llm: createGeminiLlm(cfg) });
 const server = app.listen(cfg.PORT, () => console.log(`API listening on :${cfg.PORT}`));
 
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {
-  process.on(sig, () => server.close(() => void pool.end().then(() => process.exit(0))));
+  process.on(sig, () => server.close(() => process.exit(0)));
 }

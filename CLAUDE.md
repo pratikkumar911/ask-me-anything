@@ -1,6 +1,6 @@
 # CLAUDE.md — project rules for AI assistants
 
-Product: "Chat with your documents" (RAG). Next.js + Tailwind frontend, Express backend, Postgres + pgvector.
+Product: "Chat with your documents" (RAG). Next.js + Tailwind frontend, Express backend, Supabase Postgres + pgvector via Supabase JS.
 The brief is in the take-home PDF; the six user quotes are the requirements. Do not build anything else.
 
 ## Non-negotiables (each maps to a user requirement)

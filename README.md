@@ -2,7 +2,7 @@
 
 Sign up, upload documents (PDF, `.txt`, `.md`) and ask questions in plain language. Every answer cites the exact passage and page it came from, and when the documents don't support an answer, the app says so instead of guessing.
 
-**Stack:** Next.js + Tailwind (frontend) · Express + TypeScript (backend) · Postgres + pgvector · Google Gemini (extraction, embeddings, answers).
+**Stack:** Next.js + Tailwind (frontend) · Express + TypeScript (backend) · Supabase (Postgres + pgvector via Supabase JS) · Google Gemini (extraction, embeddings, answers).
 
 ## Run it
 
@@ -12,14 +12,14 @@ cp .env.example .env          # set GEMINI_API_KEY and JWT_SECRET
 
 Open the app at `http://localhost:3000` (use `localhost` consistently; the session cookie is `SameSite=Lax`).
 
-You need Node 22+ and a local Postgres database with the `pgvector` extension:
+Create a Supabase project, then run [`backend/migrations/001_init.sql`](backend/migrations/001_init.sql) in the Supabase SQL Editor. Set `SUPABASE_URL` and the server-only `SUPABASE_SERVICE_ROLE_KEY` from the project API settings. Never expose the service role key in the frontend.
 
 ```bash
-cd backend  && npm ci && DATABASE_URL=postgres://… GEMINI_API_KEY=… JWT_SECRET=… npm run dev
+cd backend  && npm ci && SUPABASE_URL=https://…supabase.co SUPABASE_SERVICE_ROLE_KEY=… GEMINI_API_KEY=… JWT_SECRET=… npm run dev
 cd frontend && npm ci && npm run dev
 ```
 
-Tests: `cd backend && npm test`. Set `DATABASE_URL` to a throwaway Postgres+pgvector database to include the integration tests (they `TRUNCATE users CASCADE`; never point them at real data).
+Tests: `cd backend && npm test`. To include database integration tests, set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to a disposable Supabase project; tests create uniquely named accounts and delete only those test accounts.
 
 > **Privacy warning, read before using real documents.** On Gemini's *unpaid* tier Google may use submitted content to improve its products, and humans may review it. Use a key from a project with **Cloud Billing enabled** (paid terms: not used to improve products). See "Risks".
 
@@ -51,7 +51,7 @@ question ─► (rewrite follow-ups as standalone) ─► embed ─► vector + 
 
 ## Decisions and trade-offs
 
-- **Postgres + pgvector, no ANN index.** One store gives transactions (atomic version swap, cascade delete) and tenant filtering in SQL. A global HNSW index applies the per-user filter *after* the index scan and can silently return too few rows; exact search over one user's rows is fast enough at this scale. Revisit past ~100k chunks per user.
+- **Supabase Postgres + pgvector, no ANN index.** The backend uses the Supabase JS client; transactional document operations and vector/full-text retrieval run as database RPCs, with tenant filters inside each query. A global HNSW index applies the per-user filter *after* the index scan and can silently return too few rows; exact search over one user's rows is fast enough at this scale. Revisit past ~100k chunks per user.
 - **Hybrid retrieval.** Embeddings miss exact identifiers ("clause 14.2b", part numbers); keyword search catches them. Merged with Reciprocal Rank Fusion, which needs no score calibration.
 - **Gemini reads PDFs instead of a text-extraction library.** Libraries flatten tables into unusable text. Cost: LLM transcription can err, hence the text-layer number check and the warnings.
 - **Chunks never span pages.** Citations are exact. Cost: a sentence crossing a page break is split.
@@ -76,6 +76,6 @@ Other file types (DOCX, images, OCR pipeline), email verification and password r
 
 ## Verification status (honest)
 
-- Backend: 37 tests pass (unit + integration against real Postgres 16 + pgvector 0.6): tenant isolation, instant exclusion of a replaced version, restore on failure, hard delete, delete mid-processing, fabricated-quote refusal, a generated multi-page PDF through extraction, and the HTTP/cookie/CSRF flow. Removing the tenant filter makes the isolation test fail (checked).
+- Backend: run `cd backend && npm test`; database integration tests additionally require the Supabase environment variables above. They cover tenant isolation, replacement/restore, hard delete, and quote verification.
 - Frontend: type-checks and builds for production; served pages and CORS preflight were checked with curl. **I could not view it in a browser here**, so visual polish and interaction are unverified.
 - **No live Gemini call was made** (no API key in the build environment). The Gemini client follows the `@google/genai` types, but the first run against the real API is the real test: check model names, structured-output behaviour and extraction quality on your own documents.

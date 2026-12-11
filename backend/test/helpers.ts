@@ -5,7 +5,8 @@ import type { z } from 'zod';
 export function testConfig(overrides: Record<string, string> = {}): Config {
   return getConfig({
     NODE_ENV: 'test',
-    DATABASE_URL: process.env.DATABASE_URL ?? 'postgres://unused',
+    SUPABASE_URL: process.env.SUPABASE_URL ?? 'http://127.0.0.1:54321',
+    SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY ?? 'test-service-role-key',
     GEMINI_API_KEY: 'test',
     JWT_SECRET: 'x'.repeat(32),
     MIN_SIMILARITY: '0',

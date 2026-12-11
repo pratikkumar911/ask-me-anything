@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import type { Config } from '../config.js';
-import type { Pool } from '../db.js';
+import type { Database } from '../db.js';
 import { HttpError } from '../errors.js';
 import { COOKIE, readSession } from './session.js';
 
@@ -27,12 +27,13 @@ export function requireCsrfHeader(req: Request, _res: Response, next: NextFuncti
   next();
 }
 
-export function requireAuth(cfg: Config, pool: Pool) {
+export function requireAuth(cfg: Config, database: Database) {
   return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
     const userId = readSession(req.cookies?.[COOKIE], cfg);
     if (!userId) return next(new HttpError(401, 'Not signed in'));
-    const { rowCount } = await pool.query('SELECT 1 FROM users WHERE id = $1', [userId]);
-    if (!rowCount) return next(new HttpError(401, 'Not signed in'));
+    const { data, error } = await database.from('users').select('id').eq('id', userId).maybeSingle();
+    if (error) throw error;
+    if (!data) return next(new HttpError(401, 'Not signed in'));
     req.userId = userId;
     next();
   };

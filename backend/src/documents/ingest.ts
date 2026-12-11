@@ -1,5 +1,5 @@
 import type { Config } from '../config.js';
-import type { Pool } from '../db.js';
+import type { Database } from '../db.js';
 import { UserError } from '../errors.js';
 import type { Llm } from '../llm/types.js';
 import { chunkPages, embeddingText } from './chunk.js';
@@ -17,8 +17,8 @@ export interface IngestJob {
 }
 
 /** Runs in the background after the upload request has returned. Never throws. */
-export async function ingestDocument(deps: { pool: Pool; llm: Llm; cfg: Config }, job: IngestJob): Promise<void> {
-  const { pool, llm, cfg } = deps;
+export async function ingestDocument(deps: { database: Database; llm: Llm; cfg: Config }, job: IngestJob): Promise<void> {
+  const { database, llm, cfg } = deps;
   try {
     const extracted = job.kind === 'pdf' ? await extractPdf(job.buffer, llm, cfg) : extractPlainText(job.buffer);
     const chunks = chunkPages(extracted.pages);
@@ -27,7 +27,7 @@ export async function ingestDocument(deps: { pool: Pool; llm: Llm; cfg: Config }
     const title = job.filename.replace(/\.[^.]+$/, '');
     const embeddings = await llm.embed(chunks.map((c) => embeddingText(title, c)), 'document');
 
-    await finalizeDocument(pool, {
+    await finalizeDocument(database, {
       docId: job.docId,
       userId: job.userId,
       pageCount: job.kind === 'pdf' ? extracted.pageCount : null,
@@ -39,6 +39,6 @@ export async function ingestDocument(deps: { pool: Pool; llm: Llm; cfg: Config }
     const message = err instanceof UserError ? err.message : 'Processing failed. Try uploading the file again.';
     // Log the error type only: messages from upstream could echo document content.
     if (!(err instanceof UserError)) console.error(`ingest failed doc=${job.docId} ${(err as Error).name}`);
-    await failDocument(pool, job.docId, job.userId, message).catch((e) => console.error('failDocument failed', (e as Error).name));
+    await failDocument(database, job.docId, job.userId, message).catch((e) => console.error('failDocument failed', (e as Error).name));
   }
 }

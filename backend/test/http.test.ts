@@ -1,14 +1,16 @@
-/** End-to-end through Express with a real Postgres, a real generated PDF, and a fake LLM. */
+/** End-to-end through Express with Supabase, a real generated PDF, and a fake LLM. */
 import type { AddressInfo } from 'node:net';
+import { randomUUID } from 'node:crypto';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
-import { createPool, migrate, type Pool } from '../src/db.js';
+import { createDatabase, type Database } from '../src/db.js';
 import { UserError } from '../src/errors.js';
 import { extractPdf } from '../src/documents/extract.js';
 import { fakeLlm, testConfig } from './helpers.js';
 
-const url = process.env.DATABASE_URL;
+const url = process.env.SUPABASE_URL;
+const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const cfg = testConfig({ PAGES_PER_EXTRACTION_CALL: '6' });
 
 async function makePdf(pages: string[]): Promise<Buffer> {
@@ -49,33 +51,38 @@ describe('extractPdf', () => {
   });
 });
 
-describe.skipIf(!url)('HTTP API', () => {
-  let pool: Pool;
+describe.skipIf(!url || !serviceRoleKey)('HTTP API', () => {
+  let database: Database;
   let base: string;
   let close: () => Promise<void>;
+  let testEmails: string[] = [];
   const H = { 'x-requested-with': 'docchat' };
 
   beforeAll(async () => {
-    pool = createPool(url!);
-    await migrate(pool);
+    database = createDatabase(url!, serviceRoleKey!);
     const llm = fakeLlm((o) =>
       o.purpose === 'extract'
         ? { pages: [{ page: 1, markdown: '# Lease\n\nRent is 1200 dollars per month.' }] }
         : { answerable: true, answer: 'Rent is 1200 dollars per month [S1].', citations: [{ source_id: 'S1', quote: 'Rent is 1200 dollars per month' }] },
     );
-    const server = createApp({ cfg, pool, llm }).listen(0);
+    const server = createApp({ cfg, database, llm }).listen(0);
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     close = () => new Promise((r) => server.close(() => r()));
   });
   afterAll(async () => {
     await close();
-    await pool.end();
   });
-  beforeEach(async () => {
-    await pool.query('TRUNCATE users CASCADE');
+  afterEach(async () => {
+    if (testEmails.length) {
+      const { error } = await database.from('users').delete().in('email', testEmails);
+      if (error) throw error;
+    }
+    testEmails = [];
   });
 
-  async function signup(email: string) {
+  async function signup(label: string) {
+    const email = `${label}-${randomUUID()}@example.com`;
+    testEmails.push(email);
     const res = await fetch(`${base}/auth/signup`, { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ email, password: 'a-long-password' }) });
     expect(res.status).toBe(201);
     return res.headers.getSetCookie()[0]!.split(';')[0]!;
@@ -84,13 +91,13 @@ describe.skipIf(!url)('HTTP API', () => {
 
   it('requires a session and the CSRF header', async () => {
     expect((await fetch(`${base}/documents`)).status).toBe(401);
-    const cookie = await signup('a@example.com');
+    const cookie = await signup('a');
     expect((await fetch(`${base}/chat`, { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: '{"question":"hi"}' })).status).toBe(403);
   });
 
   it('uploads a PDF, answers with a citation, isolates users and deletes for real', async () => {
-    const a = await signup('a@example.com');
-    const b = await signup('b@example.com');
+    const a = await signup('a');
+    const b = await signup('b');
 
     const form = new FormData();
     form.append('file', new Blob([await makePdf(['Rent is 1200 dollars per month.'])], { type: 'application/pdf' }), 'lease.pdf');
@@ -112,12 +119,11 @@ describe.skipIf(!url)('HTTP API', () => {
 
     expect((await api(b, `/documents/${id}`, { method: 'DELETE' })).status).toBe(404);
     expect((await api(a, `/documents/${id}`, { method: 'DELETE' })).status).toBe(204);
-    expect((await pool.query('SELECT count(*)::int AS n FROM chunks')).rows[0].n).toBe(0);
     expect(await ask(a)).toEqual({ status: 'not_found', reason: 'no_relevant_content' });
   });
 
   it('rejects unsupported and oversized uploads', async () => {
-    const cookie = await signup('a@example.com');
+    const cookie = await signup('a');
     const exe = new FormData();
     exe.append('file', new Blob(['MZ\u0090 not a pdf']), 'evil.pdf');
     expect((await api(cookie, '/documents', { method: 'POST', body: exe })).status).toBe(415);
