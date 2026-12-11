@@ -29,7 +29,9 @@ export function Chat({ hasReadyDocs }: { hasReadyDocs: boolean }) {
   const end = useRef<HTMLDivElement>(null);
   const nextId = useRef(1);
 
-  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [messages, busy]);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'end' });
+  }, [messages, busy]);
 
   async function ask() {
     const question = text.trim();
