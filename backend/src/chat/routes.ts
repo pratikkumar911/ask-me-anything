@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { requireAuth, uid } from '../auth/middleware.js';
 import type { Config } from '../config.js';
